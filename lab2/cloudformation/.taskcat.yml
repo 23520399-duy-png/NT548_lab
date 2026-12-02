@@ -11,12 +11,11 @@ project:
   name: nt548-lab02-cfn
   regions:
     - us-east-1
-  # AWS Academy: không cho tạo IAM role -> dùng quyền của LabRole đang chạy
+  # Chạy bằng quyền của CodeBuild service role (tạo trong pipeline/pipeline.yaml)
   parameters:
     TemplatesBucketName: $[taskcat_autobucket]
     TemplatesKeyPrefix: $[taskcat_project_name]/templates/
-    KeyName: vockey
-    IamInstanceProfile: LabInstanceProfile
+    KeyName: nt548-key
   tags:
     Course: NT548
     Lab: lab02

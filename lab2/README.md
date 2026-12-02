@@ -20,7 +20,7 @@ lab02/
 │   ├── backend.hcl.example        # cấu hình remote state S3
 │   ├── .checkov.yaml              # cấu hình Checkov
 │   ├── modules/
-│   │   ├── flow_logs_bucket/      # S3 bucket chứa VPC Flow Logs (mới)
+│   │   ├── flow_logs_bucket/      # (tuỳ chọn) bucket Flow Logs do Terraform tạo – tắt trên AWS Academy
 │   │   ├── vpc/                   # VPC, Subnets, IGW, Default SG (khoá hết), Flow Logs
 │   │   ├── nat_gateway/  route_tables/  security_groups/  ec2/
 │   ├── tests/unit/                # 13 test case, chạy offline với mock provider
@@ -67,7 +67,7 @@ Thay đổi so với Lab 01 để **Checkov pass 100%** (69 passed, 0 failed):
 
 | Check | Xử lý |
 |---|---|
-| CKV2_AWS_11 – VPC Flow Logs | Thêm Flow Logs ghi toàn bộ traffic ra S3 (module `flow_logs_bucket`) |
+| CKV2_AWS_11 – VPC Flow Logs | Thêm Flow Logs ghi toàn bộ traffic ra S3 (bucket tạo bằng `bootstrap-backend.sh`) |
 | CKV2_AWS_12 – Default SG | Default SG bị xoá hết rule (chặn mọi traffic) |
 | CKV_AWS_126 / CKV_AWS_135 | EC2 bật detailed monitoring, EBS optimized |
 | CKV2_AWS_41 – IAM role cho EC2 | Gắn `LabInstanceProfile` có sẵn của AWS Academy |
@@ -79,7 +79,7 @@ Thay đổi so với Lab 01 để **Checkov pass 100%** (69 passed, 0 failed):
 
 ```bash
 cd lab02/terraform
-./scripts/bootstrap-backend.sh          # tạo bucket nt548-tfstate-<account>-us-east-1 + file backend.hcl
+./scripts/bootstrap-backend.sh          # tạo bucket state + bucket Flow Logs + file backend.hcl
 ```
 
 Trên GitHub repo → **Settings → Secrets and variables → Actions**:
@@ -146,12 +146,25 @@ terraform plan -out tfplan && terraform apply tfplan
  └──────────┘   └───────────────────────────┘   └──────────────────────┘   └──────────────────────┘
 ```
 
-- AWS Academy **không cho tạo IAM Role** → CodePipeline, CodeBuild và CloudFormation đều dùng `LabRole` có sẵn.
+- **Câu 2 chạy trên tài khoản AWS cá nhân.** AWS Academy Learner Lab chặn `codebuild:CreateProject` cho cả `voclabs` lẫn `LabRole` (explicit deny trong policy `Pvoclabs2` / `VocLabPolicy2`), nên không tạo được CodeBuild project.
+- Trên tài khoản cá nhân, `pipeline.yaml` **tự tạo 3 IAM role** (CodeBuild, CodePipeline, CloudFormation deploy); `deploy-pipeline.sh` tự tạo key pair `nt548-key`. Chạy lại trên Academy (nếu được mở CodeBuild): `ACADEMY=true ./scripts/deploy-pipeline.sh` để dùng `LabRole`, `vockey`, `LabInstanceProfile`.
 - Template con (nested stack) được đọc từ S3 qua tham số `TemplatesBucketName`/`TemplatesKeyPrefix`, nên cùng một
   template chạy được cả trong CodePipeline (prefix = commit ID) và Taskcat (bucket tự tạo của Taskcat).
 - `.taskcat.yml` có 2 test: cấu hình mặc định và dải mạng/loại instance khác.
 
-### 2.2. Kiểm tra trên máy
+### 2.2. Chuẩn bị tài khoản AWS cá nhân (1 lần)
+
+1. **Không dùng tài khoản root.** Vào IAM → tạo user `nt548-admin` (hoặc dùng IAM Identity Center), gắn quyền `AdministratorAccess`, bật **MFA**, tạo access key cho CLI.
+2. Cấu hình CLI thành một profile riêng, không ghi đè credentials của AWS Academy:
+   ```bash
+   aws configure --profile nt548          # region: us-east-1, output: json
+   export AWS_PROFILE=nt548
+   aws sts get-caller-identity            # thấy arn:aws:iam::<account>:user/nt548-admin
+   ```
+3. Tạo **cảnh báo chi phí**: Billing → Budgets → *Create budget* → *Monthly cost budget* 5 USD, gửi email khi vượt 80%.
+4. Chi phí tham khảo (us-east-1, giá niêm yết): NAT Gateway ~0,045 USD/giờ, EC2 t3.micro ~0,0104 USD/giờ, CodeBuild `BUILD_GENERAL1_SMALL` ~0,005 USD/phút, CodePipeline V1 1 USD/pipeline/tháng. Một lượt chạy đủ (Taskcat 2 stack ~15 phút + stack hạ tầng ~1 giờ) tốn dưới 1 USD nếu dọn dẹp ngay.
+
+### 2.3. Kiểm tra trên máy
 
 ```bash
 cd lab02/cloudformation
@@ -159,7 +172,7 @@ cd lab02/cloudformation
 RUN_TASKCAT=true ./scripts/lint-local.sh    # chạy thêm taskcat test run (tạo stack thật ~15 phút)
 ```
 
-### 2.3. Triển khai pipeline và đẩy mã lên CodeCommit
+### 2.4. Triển khai pipeline và đẩy mã lên CodeCommit
 
 ```bash
 cd lab02/cloudformation
@@ -181,7 +194,7 @@ APPROVAL=true ./scripts/deploy-pipeline.sh       # thêm bước duyệt tay tr�
 > ```
 > Pipeline giữ nguyên các bước Validate → Test → Deploy, chỉ đổi nguồn mã sang file zip trên S3.
 
-### 2.4. Kiểm tra kết quả
+### 2.5. Kiểm tra kết quả
 
 ```bash
 aws codepipeline get-pipeline-state --name nt548-lab02-cfn-pipeline \
@@ -196,11 +209,12 @@ aws cloudformation describe-stacks --stack-name nt548-lab02-cfn-infra \
 - Console **CloudFormation**: stack `nt548-lab02-cfn-infra` + 6 nested stack `CREATE_COMPLETE`.
 - Kiểm tra kết nối: `STACK_NAME=nt548-lab02-cfn-infra ../../lab01/scripts/verify-cloudformation.sh`.
 
-### 2.5. Dọn dẹp
+### 2.6. Dọn dẹp
 
 ```bash
 ./scripts/cleanup.sh                  # xoá stack hạ tầng, stack taskcat sót lại, stack pipeline
 DELETE_REPO=true ./scripts/cleanup.sh # xoá luôn CodeCommit repo
+DELETE_REPO=true DELETE_KEY=true ./scripts/cleanup.sh   # xoá sạch, gồm cả key pair
 ```
 
 ---
@@ -288,6 +302,7 @@ PURGE=true ./scripts/teardown.sh      # xoá cả dữ liệu, cụm kind, regis
 
 | Lỗi | Cách xử lý |
 |---|---|
+| `AccessDenied ... s3:GetBucketObjectLockConfiguration ... service control policy` | AWS Academy chặn API này. Giữ `create_flow_logs_bucket = false` (mặc định), tạo bucket Flow Logs bằng `./scripts/bootstrap-backend.sh` |
 | GitHub Actions: `ExpiredToken` / `The security token included in the request is expired` | Lab Academy hết giờ → Start Lab → cập nhật 3 secret AWS |
 | Job plan/apply bị *skipped* | Chưa đặt đủ secrets hoặc variable `TF_STATE_BUCKET` (xem cảnh báo của job *Kiểm tra secrets*) |
 | `Error acquiring the state lock` | Lần chạy trước bị huỷ giữa chừng → `terraform force-unlock <ID>` hoặc xoá file `lab02/terraform.tfstate.tflock` trong bucket |

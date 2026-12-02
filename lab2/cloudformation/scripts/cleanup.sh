@@ -6,6 +6,7 @@
 #   3. Stack pipeline (làm rỗng artifact bucket trước)
 #   ./scripts/cleanup.sh            # giữ CodeCommit repo
 #   DELETE_REPO=true ./scripts/cleanup.sh
+#   DELETE_KEY=true  ./scripts/cleanup.sh   # xoá luôn key pair nt548-key
 ###############################################################################
 set -euo pipefail
 AWS_REGION="${AWS_REGION:-us-east-1}"
@@ -52,5 +53,9 @@ done
 
 if [[ "${DELETE_REPO:-false}" == "true" ]]; then
   aws codecommit delete-repository --repository-name "$REPO_NAME" >/dev/null && echo ">> Đã xoá repo $REPO_NAME"
+fi
+if [[ "${DELETE_KEY:-false}" == "true" ]]; then
+  aws ec2 delete-key-pair --key-name "${KEY_NAME:-nt548-key}" && rm -f "$HOME/.ssh/${KEY_NAME:-nt548-key}.pem"
+  echo ">> Đã xoá key pair ${KEY_NAME:-nt548-key}"
 fi
 echo ">> Dọn dẹp xong"

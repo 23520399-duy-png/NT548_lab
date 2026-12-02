@@ -26,9 +26,26 @@ phases:
     commands:
       - mkdir -p reports build
       - echo "===== [1] cfn-lint ====="
-      # Xuất JUnit cho tab Reports, sau đó chạy lại dạng dễ đọc để fail build nếu có lỗi
-      - cfn-lint --format junit > reports/cfn-lint.xml || true
-      - cfn-lint
+      # Báo cáo JUnit tự tạo: mỗi template là 1 test case (cfn-lint --format junit
+      # xuất file rỗng khi không có lỗi -> CodeBuild Reports báo EOF)
+      - |
+        FILES=$(ls templates/main.yaml templates/modules/*.yaml pipeline/*.yaml)
+        TOTAL=0; FAILED=0; CASES=""
+        for f in $FILES; do
+          TOTAL=$((TOTAL+1))
+          if OUT=$(cfn-lint -- "$f" 2>&1); then
+            CASES="$CASES<testcase classname=\"cfn-lint\" name=\"$f\"/>"
+            echo "  PASS  $f"
+          else
+            FAILED=$((FAILED+1))
+            MSG=$(printf '%s' "$OUT" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g')
+            CASES="$CASES<testcase classname=\"cfn-lint\" name=\"$f\"><failure message=\"cfn-lint\">$MSG</failure></testcase>"
+            echo "  FAIL  $f"; echo "$OUT"
+          fi
+        done
+        echo "<?xml version=\"1.0\" encoding=\"UTF-8\"?><testsuites><testsuite name=\"cfn-lint\" tests=\"$TOTAL\" failures=\"$FAILED\">$CASES</testsuite></testsuites>" > reports/cfn-lint.xml
+        echo "cfn-lint: $TOTAL template, $FAILED lỗi"
+        [ "$FAILED" -eq 0 ]
       - echo "===== [2] validate-template ====="
       - |
         for f in templates/main.yaml templates/modules/*.yaml; do
