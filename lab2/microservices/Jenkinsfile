@@ -5,7 +5,7 @@
 //   -> Trivy quét mã nguồn -> Build Docker image (song song)
 //   -> Trivy quét image -> Push registry -> Deploy Kubernetes -> Smoke test
 //
-// Chạy trên Jenkins dựng bởi lab02/microservices/jenkins/scripts/setup.sh
+// Chạy trên Jenkins dựng bởi lab2/microservices/jenkins/scripts/setup.sh
 // (đã có sẵn docker, kubectl, trivy, sonar-scanner, python3, node).
 // =============================================================================
 pipeline {
@@ -26,7 +26,7 @@ pipeline {
     }
 
     environment {
-        APP_DIR      = 'lab02/microservices'
+        APP_DIR      = 'lab2/microservices'
         REGISTRY     = 'localhost:5001'
         IMAGE_PREFIX = 'nt548'
         K8S_NS       = 'nt548'

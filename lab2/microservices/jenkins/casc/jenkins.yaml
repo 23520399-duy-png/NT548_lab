@@ -64,7 +64,7 @@ jobs:
                 branch('*/${GITHUB_BRANCH}')
               }
             }
-            scriptPath('lab02/microservices/Jenkinsfile')
+            scriptPath('lab2/microservices/Jenkinsfile')
             lightweight(true)
           }
         }
