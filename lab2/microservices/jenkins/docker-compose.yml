@@ -24,6 +24,7 @@ services:
 
   sonarqube:
     image: sonarqube:community
+    command: ["-Dsonar.validateWebhooks=false"]
     depends_on:
       sonar-db:
         condition: service_healthy

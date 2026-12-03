@@ -7,6 +7,9 @@ RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
 
 # ---- Stage 2: image chạy, user "node" (không phải root) ----
 FROM node:22-alpine
+# Vá lỗ hổng gói hệ điều hành của image gốc (vd: brotli-libs CVE-2026-111497)
+USER root
+RUN apk upgrade --no-cache
 LABEL org.opencontainers.image.title="nt548-order-service" \
       org.opencontainers.image.description="NT548 Lab 02 - Order service (Express)"
 ENV NODE_ENV=production PORT=3000
