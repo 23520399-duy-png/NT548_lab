@@ -29,3 +29,7 @@ terraform.rc
 Thumbs.db
 .vscode/
 .idea/
+
+# Câu 3 – không commit
+lab2/microservices/jenkins/kubeconfig
+lab2/microservices/jenkins/.env
